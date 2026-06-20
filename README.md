@@ -65,7 +65,13 @@ This defines the base pulse width (in milliseconds) that the receiver uses to cl
 ### Arduino sketch location
 
 The sketch lives at `arduino/OptiBlink_Arduino/OptiBlink_Arduino.ino` in this repository. Open the `.ino` file directly in Arduino IDE — the folder name must match the file name, which Arduino IDE requires.
+## Screenshots
 
+![Hardware Setup](docs/Screenshots/Hardware-setup.jpeg)
+
+![Empty state](docs/Screenshots/Dash-Empty-Overview.png)
+![Empty state](docs/Screenshots/Overview-1.png)
+![Empty state](docs/Screenshots/Overview-2.png)
 ## Tech stack
 
 - **Backend:** Java 22, Spring Boot 3.3, Spring Data JPA, Spring WebSocket (STOMP)
