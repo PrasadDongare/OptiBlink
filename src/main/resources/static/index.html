@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OptiBlink — VLC Receiver Console</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/sockjs-client/1.6.1/sockjs.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
+    <style>
+        :root{
+          --bg:#fbfbfd;
+          --card:#ffffff;
+          --edge:#e7e7ee;
+          --edge-soft:#eef0f5;
+          --ink:#0a0a1f;
+          --ink-2:#3f4257;
+          --gray:#6b7088;
+          --gray-soft:#9499ad;
+          --indigo:#635bff;
+          --indigo-dark:#4b42e0;
+          --indigo-soft:rgba(99,91,255,0.10);
+          --indigo-glow:rgba(99,91,255,0.22);
+          --danger:#e0457b;
+          --danger-soft:rgba(224,69,123,0.09);
+          --shadow-sm:0 1px 2px rgba(20,20,43,0.04), 0 1px 1px rgba(20,20,43,0.03);
+          --shadow-md:0 4px 16px rgba(20,20,43,0.06), 0 1px 3px rgba(20,20,43,0.04);
+          --shadow-lg:0 16px 48px rgba(20,20,43,0.10), 0 4px 12px rgba(20,20,43,0.05);
+          --shadow-xl:0 24px 60px rgba(20,20,43,0.14), 0 6px 16px rgba(20,20,43,0.06);
+          --mono:'JetBrains Mono',monospace;
+          --sans:'Inter',sans-serif;
+        }
+        *{box-sizing:border-box;}
+        html,body{margin:0;padding:0;}
+        body{
+          color:var(--ink);
+          font-family:var(--sans);
+          min-height:100vh;
+          background:var(--bg);
+          position:relative;
+          overflow-x:hidden;
+        }
+
+        .mesh{
+          position:fixed;
+          inset:0;
+          z-index:0;
+          overflow:hidden;
+          pointer-events:none;
+        }
+        .blob{
+          position:absolute;
+          border-radius:50%;
+          filter:blur(70px);
+          opacity:0.55;
+        }
+        .blob-1{
+          width:560px;height:560px;top:-220px;left:-160px;
+          background:radial-gradient(circle at 30% 30%, #a78bfa 0%, #635bff 55%, transparent 75%);
+        }
+        .blob-2{
+          width:480px;height:480px;top:-180px;right:-180px;
+          background:radial-gradient(circle at 60% 40%, #ffb4d6 0%, #ff8fc7 45%, transparent 75%);
+          opacity:0.4;
+        }
+        .blob-3{
+          width:600px;height:600px;bottom:-280px;left:30%;
+          background:radial-gradient(circle at 50% 50%, #93c5fd 0%, #635bff 50%, transparent 75%);
+          opacity:0.28;
+        }
+
+        header{
+          position:sticky;top:0;z-index:30;
+          padding:18px 32px;
+          display:flex;align-items:center;justify-content:space-between;
+          flex-wrap:wrap;gap:14px;
+          background:rgba(251,251,253,0.78);
+          backdrop-filter:blur(14px);
+          border-bottom:1px solid var(--edge-soft);
+        }
+        .brand{display:flex;align-items:center;gap:12px;}
+        .brand-mark{
+          width:34px;height:34px;border-radius:10px;
+          background:linear-gradient(135deg,var(--indigo) 0%,#a78bfa 100%);
+          box-shadow:0 4px 14px rgba(99,91,255,0.35);
+          display:flex;align-items:center;justify-content:center;flex-shrink:0;
+          transition:transform .2s ease,box-shadow .2s ease;
+        }
+        .brand-mark:hover{transform:scale(1.06) rotate(-4deg);box-shadow:0 6px 18px rgba(99,91,255,0.45);}
+        .brand-mark i{color:#fff;font-size:14px;}
+        .brand h1{font-size:17px;font-weight:800;letter-spacing:-0.01em;margin:0;color:var(--ink);}
+        .brand .sub{font-size:11.5px;color:var(--gray);font-weight:500;letter-spacing:0.01em;}
+
+        .status-cluster{display:flex;align-items:center;gap:18px;font-size:12.5px;}
+        .pulse-wrap{
+          display:flex;align-items:center;gap:7px;background:var(--card);border:1px solid var(--edge);
+          padding:6px 12px;border-radius:20px;box-shadow:var(--shadow-sm);
+          transition:box-shadow .2s ease,transform .2s ease;
+        }
+        .pulse-wrap:hover{box-shadow:var(--shadow-md);transform:translateY(-1px);}
+        .pulse-dot{width:7px;height:7px;border-radius:50%;background:var(--gray-soft);transition:background .15s ease;}
+        .pulse-dot.live{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,0.18);animation:pulse-soft 1.4s ease-out;}
+        .pulse-dot.down{background:var(--danger);box-shadow:0 0 0 3px var(--danger-soft);}
+        @keyframes pulse-soft{0%{transform:scale(1);}30%{transform:scale(1.5);}100%{transform:scale(1);}}
+        .conn-text{color:var(--ink-2);font-weight:600;}
+        .topic-pill{
+          font-family:var(--mono);font-size:11px;color:var(--gray);
+          border:1px solid var(--edge);padding:6px 12px;border-radius:20px;background:var(--card);
+          transition:box-shadow .2s ease,transform .2s ease,color .2s ease;
+        }
+        .topic-pill:hover{box-shadow:var(--shadow-sm);transform:translateY(-1px);color:var(--indigo-dark);}
+
+        main{position:relative;z-index:1;max-width:780px;margin:0 auto;padding:40px 24px 90px;}
+
+        .stat-row{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:34px;}
+        .stat-card{
+          background:var(--card);border:1px solid var(--edge);border-radius:14px;padding:18px 20px;
+          box-shadow:var(--shadow-sm);position:relative;overflow:hidden;cursor:default;
+          transition:box-shadow .25s ease,transform .25s ease,border-color .25s ease;
+        }
+        .stat-card:hover{box-shadow:var(--shadow-md);transform:translateY(-2px);border-color:var(--edge-soft);}
+        .stat-card.bump{box-shadow:var(--shadow-md), 0 0 0 3px var(--indigo-soft);}
+        .stat-card .n{font-family:var(--mono);font-size:25px;font-weight:700;color:var(--ink);line-height:1;letter-spacing:-0.01em;}
+        .stat-card .l{font-size:11.5px;color:var(--gray);font-weight:500;margin-top:7px;}
+
+        .hero-label{
+          display:flex;align-items:center;gap:8px;
+          font-size:12.5px;font-weight:700;letter-spacing:0.02em;
+          color:var(--indigo);margin-bottom:14px;
+        }
+        .hero-label .dot{width:6px;height:6px;border-radius:50%;background:var(--indigo);}
+
+        .hero-card{
+          position:relative;
+          background:var(--card);
+          border:1px solid var(--edge);
+          border-radius:22px;
+          padding:38px 36px;
+          margin-bottom:44px;
+          box-shadow:var(--shadow-lg);
+          transition:box-shadow .35s ease,transform .35s ease;
+        }
+        .hero-card:hover{box-shadow:var(--shadow-xl);transform:translateY(-3px);}
+        .hero-card.flash{animation:hero-lift 1s ease-out;}
+        @keyframes hero-lift{
+          0%{box-shadow:var(--shadow-lg), 0 0 0 0 var(--indigo-glow);}
+          30%{box-shadow:var(--shadow-lg), 0 0 0 8px var(--indigo-glow);}
+          100%{box-shadow:var(--shadow-lg), 0 0 0 0 transparent;}
+        }
+        .hero-content.fade-in{animation:content-fade .45s ease;}
+        @keyframes content-fade{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:translateY(0);}}
+
+        .hero-empty{text-align:center;padding:34px 10px;color:var(--gray);}
+        .hero-empty .glyph{font-size:30px;margin-bottom:14px;color:var(--edge);}
+        .hero-empty p{margin:4px 0;font-size:14px;color:var(--ink-2);}
+        .hero-empty .small{font-size:12.5px;color:var(--gray-soft);}
+
+        .hero-content{
+          font-family:var(--mono);
+          font-size:clamp(22px,3.6vw,32px);
+          font-weight:500;
+          line-height:1.45;
+          color:var(--ink);
+          word-break:break-word;
+          white-space:pre-wrap;
+          margin-bottom:26px;
+          letter-spacing:-0.01em;
+        }
+
+        .hero-meta{display:flex;gap:28px;flex-wrap:wrap;border-top:1px solid var(--edge-soft);padding-top:20px;}
+        .hero-meta-item{display:flex;flex-direction:column;gap:4px;}
+        .hero-meta-item .k{font-size:10.5px;color:var(--gray-soft);text-transform:uppercase;letter-spacing:0.06em;font-weight:600;}
+        .hero-meta-item .v{font-family:var(--mono);font-size:14px;color:var(--indigo-dark);font-weight:700;}
+
+        .history-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:10px;}
+        .history-heading h2{font-size:13.5px;letter-spacing:0.01em;color:var(--ink);font-weight:700;margin:0;}
+        .history-heading .count{font-size:12px;color:var(--gray-soft);font-weight:500;transition:color .2s ease;}
+        .history-heading .count.bump{color:var(--indigo);}
+
+        .clear-btn{
+          display:flex;align-items:center;gap:7px;
+          background:var(--card);border:1px solid var(--edge);
+          color:var(--gray);font-family:var(--sans);font-size:12.5px;font-weight:600;
+          padding:8px 15px;border-radius:9px;cursor:pointer;
+          box-shadow:var(--shadow-sm);
+          transition:border-color .15s ease,color .15s ease,background .15s ease,transform .15s ease,box-shadow .15s ease;
+        }
+        .clear-btn:hover{border-color:var(--danger);color:var(--danger);background:var(--danger-soft);box-shadow:var(--shadow-md);transform:translateY(-1px);}
+        .clear-btn:active{transform:scale(0.97);}
+        .clear-btn:disabled{opacity:0.45;cursor:not-allowed;transform:none;}
+
+        #history{display:flex;flex-direction:column;gap:10px;max-height:60vh;overflow-y:auto;padding:2px 4px 2px 2px;}
+        #history::-webkit-scrollbar{width:6px;}
+        #history::-webkit-scrollbar-thumb{background:var(--edge);border-radius:6px;}
+        #history::-webkit-scrollbar-track{background:transparent;}
+
+        .history-empty{border:1.5px dashed var(--edge);border-radius:14px;padding:32px 20px;text-align:center;color:var(--gray-soft);font-size:12.5px;background:rgba(255,255,255,0.5);}
+
+        .msg-card{
+          background:var(--card);border:1px solid var(--edge);
+          border-radius:13px;padding:15px 17px;display:flex;align-items:flex-start;justify-content:space-between;gap:14px;
+          box-shadow:var(--shadow-sm);
+          animation:slide-in .35s cubic-bezier(.2,.8,.3,1) backwards;
+          transition:box-shadow .2s ease,transform .2s ease,border-color .2s ease;
+        }
+        .msg-card:hover{box-shadow:var(--shadow-md);transform:translateY(-2px);border-color:var(--edge-soft);}
+        @keyframes slide-in{from{opacity:0;transform:translateY(-8px) scale(0.98);}to{opacity:1;transform:translateY(0) scale(1);}}
+        .msg-card.removing{animation:slide-out .26s ease forwards;pointer-events:none;}
+        @keyframes slide-out{
+          0%{opacity:1;transform:translateX(0) scale(1);}
+          100%{opacity:0;transform:translateX(20px) scale(0.95);max-height:0;padding-top:0;padding-bottom:0;margin:0;border-width:0;}
+        }
+
+        .msg-card-main{flex:1;min-width:0;}
+        .msg-card-content{font-family:var(--mono);font-size:13.5px;color:var(--ink-2);line-height:1.55;word-break:break-word;white-space:pre-wrap;margin-bottom:9px;}
+        .msg-card-meta{display:flex;gap:15px;flex-wrap:wrap;}
+        .meta-chip{font-size:11px;color:var(--gray);display:flex;align-items:center;gap:4px;font-weight:500;}
+        .meta-chip .k{color:var(--gray-soft);font-family:var(--mono);}
+
+        .delete-btn{
+          background:transparent;border:none;color:var(--gray-soft);
+          width:30px;height:30px;border-radius:8px;flex-shrink:0;
+          display:flex;align-items:center;justify-content:center;
+          cursor:pointer;transition:color .15s ease,background .15s ease,transform .12s ease;
+        }
+        .delete-btn:hover{color:var(--danger);background:var(--danger-soft);transform:scale(1.08);}
+        .delete-btn:active{transform:scale(0.92);}
+        .delete-btn i{font-size:13px;}
+        .delete-btn.spinning i{animation:spin .5s linear infinite;}
+        @keyframes spin{to{transform:rotate(360deg);}}
+
+        footer{text-align:center;padding:28px;font-size:11px;color:var(--gray-soft);position:relative;z-index:1;}
+
+        #toast{
+          position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(16px);
+          background:var(--ink);color:#fff;
+          font-family:var(--sans);font-size:12.5px;font-weight:500;padding:11px 18px;border-radius:10px;
+          opacity:0;pointer-events:none;transition:opacity .2s ease,transform .2s ease;
+          z-index:50;box-shadow:0 12px 32px rgba(10,10,31,0.25);
+          display:flex;align-items:center;gap:9px;
+        }
+        #toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+        #toast.err{background:var(--danger);}
+        #toast i{font-size:12px;color:#a78bfa;}
+        #toast.err i{color:#fff;}
+
+        @media (max-width:560px){
+          header{padding:14px 18px;}
+          main{padding:28px 16px 70px;}
+          .stat-row{grid-template-columns:1fr 1fr;}
+          .stat-row .stat-card:last-child{grid-column:1 / -1;}
+          .hero-card{padding:26px 22px;}
+        }
+        ::selection{background:var(--indigo-soft);}
+    </style>
+</head>
+<body>
+
+<div class="mesh">
+    <div class="blob blob-1"></div>
+    <div class="blob blob-2"></div>
+    <div class="blob blob-3"></div>
+</div>
+
+<header>
+    <div class="brand">
+        <div class="brand-mark"><i class="fa-solid fa-satellite-dish"></i></div>
+        <div>
+            <h1>OptiBlink</h1>
+            <div class="sub">VLC Receiver Console</div>
+        </div>
+    </div>
+    <div class="status-cluster">
+        <div class="pulse-wrap">
+            <div class="pulse-dot" id="pulseDot"></div>
+            <span class="conn-text" id="connText">Connecting</span>
+        </div>
+        <div class="topic-pill">/topic/inbox</div>
+    </div>
+</header>
+
+<main>
+    <div class="stat-row">
+        <div class="stat-card" id="cardTotal"><div class="n" id="statTotal">0</div><div class="l">Messages received</div></div>
+        <div class="stat-card" id="cardChars"><div class="n" id="statChars">0</div><div class="l">Total characters</div></div>
+        <div class="stat-card" id="cardWords"><div class="n" id="statWords">0</div><div class="l">Total words</div></div>
+    </div>
+
+    <div class="hero-label"><span class="dot"></span> Latest Received Message</div>
+    <div class="hero-card" id="heroCard">
+        <div class="hero-empty" id="heroEmpty">
+            <div class="glyph"><i class="fa-regular fa-circle-dot"></i></div>
+            <p>Waiting for the first transmission.</p>
+            <p class="small">Point the transmitter at the receiver and send a message.</p>
+        </div>
+    </div>
+
+    <div class="history-heading">
+        <h2>Message History</h2>
+        <div style="display:flex;align-items:center;gap:14px;">
+            <span class="count" id="historyCount">0 messages</span>
+            <button class="clear-btn" id="clearAllBtn">
+                <i class="fa-regular fa-trash-can"></i> Clear All History
+            </button>
+        </div>
+    </div>
+    <div id="history">
+        <div class="history-empty" id="historyEmpty">No earlier messages yet.</div>
+    </div>
+</main>
+
+<footer>OPTIBLINK · SERIAL → WEBSOCKET BRIDGE</footer>
+<div id="toast"></div>
+
+<script>
+    const pulseDot = document.getElementById('pulseDot');
+    const connText = document.getElementById('connText');
+    const heroCard = document.getElementById('heroCard');
+    const heroEmpty = document.getElementById('heroEmpty');
+    const history = document.getElementById('history');
+    const historyEmpty = document.getElementById('historyEmpty');
+    const clearAllBtn = document.getElementById('clearAllBtn');
+    const statTotal = document.getElementById('statTotal');
+    const statChars = document.getElementById('statChars');
+    const statWords = document.getElementById('statWords');
+    const cardTotal = document.getElementById('cardTotal');
+    const cardChars = document.getElementById('cardChars');
+    const cardWords = document.getElementById('cardWords');
+    const toast = document.getElementById('toast');
+
+    const messageStore = new Map();
+    let currentHeroId = null;
+    let reconnectAttempts = 0, reconnectTimer = null;
+
+    function showToast(text, isError){
+      toast.innerHTML = `<i class="fa-solid ${isError ? 'fa-circle-exclamation' : 'fa-circle-check'}"></i><span></span>`;
+      toast.querySelector('span').textContent = text;
+      toast.classList.toggle('err', !!isError);
+      toast.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => toast.classList.remove('show'), 2400);
+    }
+
+    function formatTime(iso){
+      try{
+        const d = new Date(iso);
+        return d.toLocaleString(undefined,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+      }catch(e){ return iso; }
+    }
+
+    function animateNumber(el, from, to, duration = 500){
+      if(from === to){ el.textContent = to; return; }
+      const start = performance.now();
+      function tick(now){
+        const progress = Math.min((now - start) / duration, 1);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        const current = Math.round(from + (to - from) * eased);
+        el.textContent = current;
+        if(progress < 1) requestAnimationFrame(tick);
+        else el.textContent = to;
+      }
+      requestAnimationFrame(tick);
+    }
+
+    function bumpCard(cardEl){
+      cardEl.classList.remove('bump');
+      void cardEl.offsetWidth;
+      cardEl.classList.add('bump');
+      setTimeout(() => cardEl.classList.remove('bump'), 900);
+    }
+
+    let prevStats = { total: 0, chars: 0, words: 0 };
+    function recomputeStats(){
+      let total = 0, chars = 0, words = 0;
+      messageStore.forEach(msg => {
+        total += 1;
+        chars += (msg.characterCount || 0);
+        words += (msg.wordCount || 0);
+      });
+
+      if(total !== prevStats.total){ animateNumber(statTotal, prevStats.total, total); bumpCard(cardTotal); }
+      if(chars !== prevStats.chars){ animateNumber(statChars, prevStats.chars, chars); bumpCard(cardChars); }
+      if(words !== prevStats.words){ animateNumber(statWords, prevStats.words, words); bumpCard(cardWords); }
+
+      prevStats = { total, chars, words };
+
+      const histCountEl = document.getElementById('historyCount');
+      const historyN = history.querySelectorAll('.msg-card').length;
+      histCountEl.textContent = historyN + (historyN === 1 ? ' message' : ' messages');
+      histCountEl.classList.remove('bump');
+      void histCountEl.offsetWidth;
+      histCountEl.classList.add('bump');
+    }
+
+    function setHero(msg, flash){
+      heroEmpty?.remove();
+      currentHeroId = msg.id;
+      heroCard.innerHTML = `
+        <div class="hero-content fade-in"></div>
+        <div class="hero-meta">
+          <div class="hero-meta-item"><span class="k">Received</span><span class="v" id="heroTime"></span></div>
+          <div class="hero-meta-item"><span class="k">Characters</span><span class="v">${msg.characterCount ?? 0}</span></div>
+          <div class="hero-meta-item"><span class="k">Words</span><span class="v">${msg.wordCount ?? 0}</span></div>
+          <div class="hero-meta-item"><span class="k">ID</span><span class="v">#${msg.id ?? '—'}</span></div>
+        </div>
+      `;
+      heroCard.querySelector('.hero-content').textContent = msg.messageContent ?? '';
+      heroCard.querySelector('#heroTime').textContent = formatTime(msg.receivedAt);
+      if(flash){
+        heroCard.classList.remove('flash');
+        void heroCard.offsetWidth;
+        heroCard.classList.add('flash');
+      }
+    }
+
+    function clearHero(){
+      currentHeroId = null;
+      heroCard.innerHTML = `
+        <div class="hero-empty" id="heroEmpty">
+          <div class="glyph"><i class="fa-regular fa-circle-dot"></i></div>
+          <p>Waiting for the first transmission.</p>
+          <p class="small">Point the transmitter at the receiver and send a message.</p>
+        </div>`;
+    }
+
+    function historyCardHTML(msg){
+      return `
+        <div class="msg-card-main">
+          <div class="msg-card-content"></div>
+          <div class="msg-card-meta">
+            <span class="meta-chip"><span class="k">#</span>${msg.id ?? '—'}</span>
+            <span class="meta-chip"><span class="k">chars</span>${msg.characterCount ?? 0}</span>
+            <span class="meta-chip"><span class="k">words</span>${msg.wordCount ?? 0}</span>
+            <span class="meta-chip"><span class="k">at</span>${formatTime(msg.receivedAt)}</span>
+          </div>
+        </div>
+        <button class="delete-btn" title="Delete message"><i class="fa-regular fa-trash-can"></i></button>
+      `;
+    }
+
+    function buildCard(msg){
+      const card = document.createElement('div');
+      card.className = 'msg-card';
+      card.dataset.id = msg.id;
+      card.innerHTML = historyCardHTML(msg);
+      card.querySelector('.msg-card-content').textContent = msg.messageContent ?? '';
+      card.querySelector('.delete-btn').addEventListener('click', (e) => deleteMessage(msg.id, card, e.currentTarget));
+      return card;
+    }
+
+    function prependToHistory(msg, animDelay){
+      historyEmpty?.remove();
+      const card = buildCard(msg);
+      if(animDelay !== undefined) card.style.animationDelay = animDelay + 'ms';
+      history.prepend(card);
+    }
+
+    function appendToHistory(msg, animDelay){
+      historyEmpty?.remove();
+      const card = buildCard(msg);
+      if(animDelay !== undefined) card.style.animationDelay = animDelay + 'ms';
+      history.appendChild(card);
+    }
+
+    function ensureHistoryEmptyState(){
+      if(history.querySelectorAll('.msg-card').length === 0 && !document.getElementById('historyEmpty')){
+        const empty = document.createElement('div');
+        empty.className = 'history-empty';
+        empty.id = 'historyEmpty';
+        empty.textContent = 'No earlier messages yet.';
+        history.appendChild(empty);
+      }
+    }
+
+    let heroSnapshot = null;
+    function handleIncoming(msg, isLive){
+      messageStore.set(msg.id, msg);
+      if(heroSnapshot && heroSnapshot.id !== msg.id){
+        prependToHistory(heroSnapshot);
+      }
+      heroSnapshot = msg;
+      setHero(msg, isLive);
+      recomputeStats();
+    }
+
+    async function deleteMessage(id, cardEl, btnEl){
+      btnEl.classList.add('spinning');
+      try{
+        const res = await fetch('/api/messages/' + id, { method: 'DELETE' });
+        if(!res.ok && res.status !== 204) throw new Error('Delete failed (' + res.status + ')');
+
+        messageStore.delete(id);
+        cardEl.classList.add('removing');
+        setTimeout(() => {
+          cardEl.remove();
+          ensureHistoryEmptyState();
+          recomputeStats();
+        }, 260);
+
+        if(currentHeroId === id){
+          const next = [...messageStore.values()].sort((a,b) => new Date(b.receivedAt) - new Date(a.receivedAt))[0];
+          if(next){
+            const nextCard = history.querySelector(`.msg-card[data-id="${next.id}"]`);
+            nextCard?.remove();
+            heroSnapshot = next;
+            setHero(next, false);
+          } else {
+            heroSnapshot = null;
+            clearHero();
+          }
+        }
+
+        showToast('Message #' + id + ' deleted');
+      }catch(err){
+        btnEl.classList.remove('spinning');
+        showToast('Could not delete message #' + id, true);
+      }
+    }
+
+    clearAllBtn.addEventListener('click', async () => {
+      if(messageStore.size === 0){ showToast('Nothing to clear'); return; }
+      if(!confirm('Clear all message history? This cannot be undone.')) return;
+      clearAllBtn.disabled = true;
+      try{
+        const res = await fetch('/api/messages', { method: 'DELETE' });
+        if(!res.ok && res.status !== 204) throw new Error('Clear failed (' + res.status + ')');
+
+        const cards = [...history.querySelectorAll('.msg-card')];
+        cards.forEach((c, i) => {
+          setTimeout(() => c.classList.add('removing'), i * 40);
+        });
+
+        setTimeout(() => {
+          cards.forEach(c => c.remove());
+          ensureHistoryEmptyState();
+          messageStore.clear();
+          heroSnapshot = null;
+          clearHero();
+          recomputeStats();
+          showToast('History cleared');
+        }, cards.length * 40 + 280);
+
+      }catch(err){
+        showToast('Could not clear history', true);
+      }finally{
+        clearAllBtn.disabled = false;
+      }
+    });
+
+    function setConnectionState(state){
+      pulseDot.classList.remove('live','down');
+      if(state === 'connected'){ connText.textContent = 'Live'; reconnectAttempts = 0; }
+      else if(state === 'down'){ pulseDot.classList.add('down'); connText.textContent = 'Disconnected'; }
+      else { connText.textContent = 'Connecting'; }
+    }
+
+    function loadHistory(){
+      fetch('/api/messages')
+        .then(r => r.ok ? r.json() : [])
+        .then(list => {
+          if(!Array.isArray(list) || list.length === 0) return;
+          const chronological = [...list].sort((a,b) => new Date(a.receivedAt) - new Date(b.receivedAt));
+          const latest = chronological[chronological.length - 1];
+          const older = chronological.slice(0, -1);
+
+          older.forEach((msg, i) => {
+            messageStore.set(msg.id, msg);
+            appendToHistory(msg, i * 35);
+          });
+
+          messageStore.set(latest.id, latest);
+          heroSnapshot = latest;
+          setHero(latest, false);
+          recomputeStats();
+        })
+        .catch(() => {});
+    }
+
+    function connect(){
+      const socket = new SockJS('/ws-optiblink');
+      const stompClient = Stomp.over(socket);
+      stompClient.debug = null;
+      setConnectionState('connecting');
+      stompClient.connect({}, () => {
+        setConnectionState('connected');
+        stompClient.subscribe('/topic/inbox', frame => {
+          const msg = JSON.parse(frame.body);
+          handleIncoming(msg, true);
+        });
+      }, () => handleDisconnect());
+      socket.onclose = handleDisconnect;
+    }
+
+    function handleDisconnect(){
+      setConnectionState('down');
+      if(reconnectTimer) return;
+      reconnectAttempts += 1;
+      const delay = Math.min(1000 * Math.pow(1.5, reconnectAttempts), 10000);
+      reconnectTimer = setTimeout(() => { reconnectTimer = null; connect(); }, delay);
+    }
+
+    loadHistory();
+    connect();
+</script>
+</body>
+</html>
